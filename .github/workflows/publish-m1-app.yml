@@ -1,0 +1,63 @@
+name: publish-m1-app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-m1-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pitch
+        uses: actions/checkout@v4
+        with:
+          path: pitch
+
+      - name: Checkout M1 source
+        uses: actions/checkout@v4
+        with:
+          repository: ghadathecco-founder/SanadIEx-preview
+          path: src-app
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build Super Admin
+        working-directory: src-app
+        env:
+          VITE_BASE: /sanadiex-pitch/app/
+          VITE_SUPABASE_URL: https://lyrjpipappeokxuhjzrf.supabase.co
+          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx5cmpwaXBhcHBlb2t4dWhqenJmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4NjEyODMsImV4cCI6MjEwMjQzNzI4M30.fEnHSvoWVSEJAE4K2DK4_l-J45lNG6iqHSRd3F5qqEA
+          VITE_USE_DEMO_DATA: "false"
+        run: |
+          npm install
+          npm run build
+
+      - name: Stage app next to the pitch deck
+        run: |
+          rm -rf pitch/app
+          mkdir -p pitch/app
+          cp -R src-app/dist/. pitch/app/
+          for route in login users tickets intelligence institutions alerts settings; do
+            mkdir -p "pitch/app/$route"
+            cp src-app/dist/index.html "pitch/app/$route/index.html"
+          done
+          touch pitch/app/.nojekyll
+          touch pitch/.nojekyll
+
+      - name: Publish /app
+        working-directory: pitch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app .nojekyll
+          git diff --cached --quiet && echo "No changes" && exit 0
+          git commit -m "chore: publish M1 Super Admin preview under /app"
+          git push
